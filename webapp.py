@@ -1,9 +1,14 @@
 import streamlit as st
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageFile  # <--- Added ImageFile
 import io
 import zipfile
 import random
-import os  # <--- This was missing!
+import os 
+
+# --- CRITICAL FIX FOR OSERROR ---
+# This tells the system to load images even if they are missing end-of-file markers
+# (Common with phone photos or web uploads)
+ImageFile.LOAD_TRUNCATED_IMAGES = True 
 
 # --- CONFIGURATION ---
 st.set_page_config(page_title="SnapBatch Pro Web", page_icon="📸", layout="wide")
@@ -20,7 +25,6 @@ tips = [
 
 # --- SIDEBAR SETTINGS ---
 with st.sidebar:
-    # Use a generic camera icon if the previous URL fails
     st.title("📸 SnapBatch Pro")
     st.markdown("### Settings")
     
@@ -30,7 +34,7 @@ with st.sidebar:
     force_jpg = st.checkbox("Force convert to JPG", value=True)
     
     st.markdown("---")
-    st.write("v1.0 Web Edition")
+    st.write("v1.1 Web Edition (Stable)")
 
 # --- MAIN INTERFACE ---
 st.title("Image Batch Processor")
@@ -47,8 +51,13 @@ if uploaded_files:
         cols = st.columns(5)
         # Limit preview to first 5 to save memory/time
         for i, file in enumerate(uploaded_files[:5]):
-            img = Image.open(file)
-            cols[i].image(img, caption=file.name, use_container_width=True)
+            try:
+                # Reset file pointer to ensure we read from start
+                file.seek(0)
+                img = Image.open(file)
+                cols[i].image(img, caption=file.name, use_container_width=True)
+            except Exception as e:
+                cols[i].error(f"Error loading preview: {file.name}")
 
     # 2. PROCESS BUTTON
     if st.button("🚀 Start Batch Process", type="primary"):
@@ -67,6 +76,9 @@ if uploaded_files:
                 progress_bar.progress((i + 1) / total)
                 
                 try:
+                    # Reset file pointer again before processing
+                    uploaded_file.seek(0)
+                    
                     # Load Image
                     image = Image.open(uploaded_file)
                     image = ImageOps.exif_transpose(image) # Fix rotation
@@ -86,7 +98,7 @@ if uploaded_files:
                         image = image.convert("RGB")
                         file_ext = ".jpg"
                     else:
-                        # This line requires 'import os'
+                        # Requires 'import os'
                         file_ext = os.path.splitext(uploaded_file.name)[1]
 
                     # Save to Memory Buffer
